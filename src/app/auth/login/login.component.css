@@ -9,3 +9,7 @@
 button {
   padding: 0.6rem 1.75rem;
 }
+
+.symbol {
+  font-weight: bolder;
+}

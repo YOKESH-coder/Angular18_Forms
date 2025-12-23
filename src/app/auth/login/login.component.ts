@@ -1,61 +1,101 @@
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import {
-  afterNextRender,
-  Component,
-  DestroyRef,
-  inject,
-  viewChild,
-} from '@angular/core';
-import { FormsModule, NgForm } from '@angular/forms';
-import { debounceTime } from 'rxjs';
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { debounceTime, of } from 'rxjs';
+
+function mustContainQuestionMark(control: AbstractControl) {
+  if (control.value.includes('?')) {
+    return null;
+  }
+
+  return { doesNotContainQuestionMark: true };
+}
+
+function isUniqueEmail(control: AbstractControl) {
+  if (control.value === 'admin@example.com') {
+    return of({ notUniqueEmail: true });
+  }
+
+  return of(null);
+}
+
+let savedEmail: string = '';
+const savedForm = window.localStorage.getItem('saved-login-info');
+
+if (savedForm) {
+  const loadedForm = JSON.parse(savedForm);
+  savedEmail = loadedForm.email;
+}
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './login.component.html',
   styleUrl: './login.component.css',
 })
-export class LoginComponent {
-  private formData = viewChild.required<NgForm>('form');
+export class LoginComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
-  constructor() {
-    const savedForm = window.localStorage.getItem('saved-login-info');
+  form = new FormGroup({
+    email: new FormControl(savedEmail, {
+      validators: [Validators.required, Validators.email],
+      asyncValidators: [isUniqueEmail],
+    }),
+    password: new FormControl('', {
+      validators: [
+        Validators.required,
+        Validators.minLength(6),
+        mustContainQuestionMark,
+      ],
+    }),
+  });
 
-    if (savedForm) {
-      const loadedFormObject = JSON.parse(savedForm);
-      const savedEmail = loadedFormObject.email;
-      setTimeout(() => {
-        this.formData().controls['email'].setValue(savedEmail);
-      }, 1);
-    }
-
-    afterNextRender(() => {
-      const subscription = this.formData()
-        .valueChanges?.pipe(debounceTime(500))
-        .subscribe({
-          next: (value) =>
-            window.localStorage.setItem(
-              'saved-login-info',
-              JSON.stringify({ email: value.email })
-            ),
-        });
-
-      this.destroyRef.onDestroy(() => subscription?.unsubscribe());
-    });
+  get isInvalidEmail() {
+    return (
+      this.form.controls.email.touched &&
+      this.form.controls.email.dirty &&
+      this.form.controls.email.invalid
+    );
   }
 
-  onSubmit(formData: NgForm) {
-    if (formData.form.invalid) {
-      return;
-    }
+  get isNotUniqueEmail() {
+    return this.form.value.email === 'admin@example.com';
+  }
 
-    const enteredEmail = formData.form.value.email;
-    const enteredPassword = formData.form.value.password;
+  get isInvalidPassword() {
+    return (
+      this.form.controls.password.touched &&
+      this.form.controls.password.dirty &&
+      this.form.controls.password.invalid
+    );
+  }
+
+  ngOnInit() {
+    const subscription = this.form.valueChanges
+      .pipe(debounceTime(500))
+      .subscribe({
+        next: (value) =>
+          window.localStorage.setItem(
+            'saved-login-info',
+            JSON.stringify({ email: value.email })
+          ),
+      });
+
+    this.destroyRef.onDestroy(subscription.unsubscribe);
+  }
+
+  onSubmit() {
+    console.log(this.form);
+
+    const enteredEmail = this.form.value.email;
+    const enteredPassword = this.form.value.password;
 
     console.log(enteredEmail, enteredPassword);
-    console.log(formData);
-
-    formData.form.reset();
   }
 }
